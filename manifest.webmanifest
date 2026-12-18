@@ -1,0 +1,32 @@
+{
+ "name": "e-Laporan & e-Buku Saku POLSUSKA",
+ "short_name": "POLSUSKA",
+ "description": "Laporan dan buku saku Polsuska Daop 4 Semarang",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#091624",
+ "theme_color": "#091624",
+ "lang": "id",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
