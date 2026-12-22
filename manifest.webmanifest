@@ -28,5 +28,55 @@
    "type": "image/png",
    "purpose": "maskable"
   }
+ ],
+ "shortcuts": [
+  {
+   "name": "Laporan Crew KA",
+   "short_name": "Crew KA",
+   "url": "./?buka=crew",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Rangkaian dan CCTV",
+   "short_name": "CCTV",
+   "url": "./?buka=cctv",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "e-Buku Saku",
+   "short_name": "Buku Saku",
+   "url": "./?buka=saku",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Kalkulator Premi",
+   "short_name": "Premi",
+   "url": "./?buka=premi",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
  ]
 }
