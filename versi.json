@@ -1,1 +1,10 @@
-{"versi": "2.18.3", "tanggal": "23 Desember 2026", "dokumen": 18, "catatan": ["Riwayat di menu Premi berganti nama menjadi Daftar Premi KA", "Visi Misi PT KAI diganti dengan yang terbaru", "Tab baru di e-Buku Saku: Visi Misi, CITAR, Budaya Keselamatan, dan AKHLAK", "Format laporan memakai \"Pamka KA\""]}
+{
+  "versi": "2.19.0",
+  "tanggal": "23 Desember 2026",
+  "dokumen": 18,
+  "catatan": [
+    "Tampilan e-Buku Saku baru: warna tiap kelompok, bagian bernomor, dan teks lengkap menjorok bertingkat",
+    "Ketepatan waktu tinggal pilih Tepat, Telat, atau Awal",
+    "Nominal rupiah otomatis diberi titik, contoh 117.300"
+  ]
+}
