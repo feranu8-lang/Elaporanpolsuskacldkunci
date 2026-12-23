@@ -50,20 +50,23 @@ function Mesin(bin, huruf) { // bin: ArrayBuffer komponen lstm; huruf: [kode] ->
     for (x = 1; x < w - 1; x++) { var q = g[y + x], a = g[y + x - 1], b = g[y + x + 1]; if ((q < a && q <= b) || (q <= a && q < b)) mn.push(q); if ((q > a && q >= b) || (q >= a && q > b)) mx.push(q); }
     if (!mn.length) mn = [0]; if (!mx.length) mx = [1]; mn.sort(function (a, b) { return a - b; }); mx.sort(function (a, b) { return a - b; });
     var hit = mn[Math.floor(mn.length * .25)], pt = mx[Math.floor(mx.length * .75)], k = Math.max((pt - hit) / 2, .004); for (x = 0; x < v.length; x++) v[x] = Math.max(-1, Math.min(1, (g[x] - hit) / k - 1));
-    var o = jalan(akar, { h: 36, w: w, d: 1, v: v }), t = '', pr = -1, jm = 0, n = 0, i, j;
-    for (i = 0; i < o.w; i++) { var bi = 0, bv = -1; for (j = 0; j < o.d; j++) if (o.v[i * o.d + j] > bv) { bv = o.v[i * o.d + j]; bi = j; } if (bi !== kosong) { if (bi !== pr) { t += huruf[bi]; n++; jm += bv; } } pr = bi; }
-    return { teks: t.trim(), yakin: n ? jm / n : 0 };
+    var o = jalan(akar, { h: 36, w: w, d: 1, v: v }), t = '', yk = [], pr = -1, jm = 0, n = 0, i, j;
+    for (i = 0; i < o.w; i++) { var bi = 0, bv = -1; for (j = 0; j < o.d; j++) if (o.v[i * o.d + j] > bv) { bv = o.v[i * o.d + j]; bi = j; } if (bi !== kosong) { if (bi !== pr) { t += huruf[bi]; for (j = 0; j < huruf[bi].length; j++) yk.push(bv); n++; jm += bv; } else if (bv > yk[yk.length - 1]) yk[yk.length - 1] = bv; } pr = bi; }
+    return { teks: t.trim(), yakin: n ? jm / n : 0, per: yk.slice(t.length - t.trimStart().length) };
   };
 }
 /* ===== Baca LKDR langsung di HP: cari baris -> baca huruf -> susun data ===== */
 /* abu: Uint8 (0..255) w*h. Hasil: [{x,y,g(Float32 36*w),w}] urut dari atas */
 function cariBaris(abu, W, H, ulang) {
-  var K = 8, w = Math.floor(W / K), h = Math.floor(H / K), s = new Float32Array(w * h), i, j, x, y, a, b, c;
-  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { a = 0; for (j = 0; j < K; j += 2) for (i = 0; i < K; i += 2) { b = abu[(y * K + j) * W + x * K + i]; if (b > a) a = b; } s[y * w + x] = a; }
+  var K = 4, w = Math.floor(W / K), h = Math.floor(H / K), s = new Float32Array(w * h), i, j, x, y, a, b, c;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { a = 0; for (j = 0; j < K; j++) for (i = 0; i < K; i++) { b = abu[(y * K + j) * W + x * K + i]; if (b > a) a = b; } s[y * w + x] = a; }
   function lewat(f, r) { var o = new Float32Array(w * h), t = new Float32Array(w * h), k, v, n; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = 0; n = 0; for (k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) { v = f ? Math.max(v, s[y * w + k]) : v + s[y * w + k]; n++; } t[y * w + x] = f ? v : v / n; } for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = 0; n = 0; for (k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) { v = f ? Math.max(v, t[k * w + x]) : v + t[k * w + x]; n++; } o[y * w + x] = f ? v : v / n; } s = o; }
-  lewat(true, 2); lewat(false, 3);
+  /* terang kertas: maksimum lalu minimum (penutupan), supaya tepi lipatan dan bayangan tajam tidak jadi noda hitam */
+  function maks(p, r) { var t = new Float32Array(w * h), o = new Float32Array(w * h), k, v; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = -1e9; for (k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) if (p[y * w + k] > v) v = p[y * w + k]; t[y * w + x] = v; } for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = -1e9; for (k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) if (t[k * w + x] > v) v = t[k * w + x]; o[y * w + x] = v; } return o; }
+  function balikS() { for (var k = 0; k < s.length; k++) s[k] = -s[k]; }
+  lewat(true, 4); balikS(); s = maks(s, 4); balikS(); lewat(false, 2);
   // tingkat gelap tinta: supaya foto pudar pun terbaca
-  var hg = new Int32Array(101), hn = 0, cari = 0, dk = 0; for (y = Math.floor(H * .15); y < H * .7; y += 3) for (x = Math.floor(W * .2); x < W * .8; x += 3) { a = s[Math.min(h - 1, y >> 3) * w + Math.min(w - 1, x >> 3)]; hg[Math.min(100, Math.round(abu[y * W + x] / Math.max(a, 1) * 100))]++; hn++; } while (dk < 60 && (cari += hg[dk]) < hn * .012) dk++; dk = Math.max(.1, Math.min(.6, dk / 100)); var lo = dk + (1 - dk) * .28, rt = (1 - dk) * .5;
+  var hg = new Int32Array(101), hn = 0, cari = 0, dk = 0; for (y = Math.floor(H * .15); y < H * .7; y += 3) for (x = Math.floor(W * .2); x < W * .8; x += 3) { a = s[Math.min(h - 1, Math.floor(y / K)) * w + Math.min(w - 1, Math.floor(x / K))]; hg[Math.min(100, Math.round(abu[y * W + x] / Math.max(a, 1) * 100))]++; hn++; } while (dk < 60 && (cari += hg[dk]) < hn * .012) dk++; dk = Math.max(.1, Math.min(.6, dk / 100)); var lo = dk + (1 - dk) * .28, rt = (1 - dk) * .5;
   var n = new Float32Array(W * H), bin = new Uint8Array(W * H);
   for (y = 0; y < H; y++) { var fy = Math.min(h - 1.001, Math.max(0, (y - K / 2) / K)), y0 = Math.floor(fy), ty = fy - y0; for (x = 0; x < W; x++) { var fx = Math.min(w - 1.001, Math.max(0, (x - K / 2) / K)), x0 = Math.floor(fx), tx = fx - x0, q = y0 * w + x0, bg = (s[q] * (1 - tx) + s[q + 1] * tx) * (1 - ty) + (s[q + w] * (1 - tx) + s[q + w + 1] * tx) * ty; a = (abu[y * W + x] / Math.max(bg, 1) - lo) / rt; a = a < 0 ? 0 : a > 1 ? 1 : a; n[y * W + x] = a; bin[y * W + x] = a < .55 ? 1 : 0; } }
   // garis bawah dan garis tabel dihapus dari peta huruf supaya huruf tidak menempel jadi satu
@@ -103,7 +106,7 @@ function angka(s) { return s.replace(/[OQDo]/g, '0').replace(/[Il|!]/g, '1').rep
 var STA = 'GMR PSE JAKK MRI JNG BKS CKR CKP BD KAC TSM BJR CN CNP TG TGL PK BTG SMT SMC NBO WLR KGT ABA GD SLO SK PWS YK LPN KTA KYA PWT CP SBI SGU SDA ML BL KD KTS MN CU BJ LMG JR PB BWI KTG CLP GB PSR WDU BLA DPL MER RK SG BMG KRO PRK SRJ KA'.split(' ');
 function stasiun(k) { k = k.replace(/[!|1]/g, 'I').replace(/8/g, 'B').replace(/0/g, 'O').replace(/5/g, 'S').replace(/[0-9]/g, ''); if (STA.indexOf(k) >= 0) return { k: k }; var a = STA.filter(function (z) { return z.length === k.length && z.length > 2 && jarak(z, k) === 1; }); return { k: a.length === 1 ? a[0] : k, r: 1 }; }
 /* nama KA yang terpotong atau salah satu-dua huruf dilengkapi dari daftar, lalu ditandai supaya diperiksa */
-var NKA = 'ARGO BROMO ANGGREK,ARGO ANJASMORO,ARGO MURIA,ARGO SINDORO,ARGO MERBABU,ARGO LAWU,ARGO DWIPANGGA,ARGO WILIS,ARGO CHEREMAI,ARGO PARAHYANGAN,ARGO SEMERU,SEMBRANI,PANDALUNGAN,BRAWIJAYA,GUMARANG,HARINA,TAWANG JAYA,TAWANG JAYA PREMIUM,MENOREH,MAJAPAHIT,JAYABAYA,MATARMAJA,BRANTAS,KERTAJAYA,DHARMAWANGSA,AIRLANGGA,AMBARAWA EKSPRES,BLORA JAYA,KEDUNG SEPUR,KALIGUNG,KAMANDAKA,JOGLOSEMARKERTO,BANYUBIRU,PANDAWA,GAJAYANA,TAKSAKA'.split(',');
+var NKA = 'ANGGREK,ARGO BROMO ANGGREK,ARGO ANJASMORO,ARGO MURIA,ARGO SINDORO,ARGO MERBABU,ARGO LAWU,ARGO DWIPANGGA,ARGO WILIS,ARGO CHEREMAI,ARGO PARAHYANGAN,ARGO SEMERU,SEMBRANI,PANDALUNGAN,BRAWIJAYA,GUMARANG,HARINA,TAWANG JAYA,TAWANG JAYA PREMIUM,MENOREH,MAJAPAHIT,JAYABAYA,MATARMAJA,BRANTAS,KERTAJAYA,DHARMAWANGSA,AIRLANGGA,AMBARAWA EKSPRES,BLORA JAYA,KEDUNG SEPUR,KALIGUNG,KAMANDAKA,JOGLOSEMARKERTO,BANYUBIRU,PANDAWA,GAJAYANA,TAKSAKA'.split(',');
 function namaKA(k) {
   if (NKA.some(function (z) { return k === z || k.indexOf(z + ' ') === 0; })) return { k: k };
   var a = k.length < 7 ? [] : NKA.filter(function (z) { return jarak(z, k) <= 2; }); if (a.length === 1) return { k: a[0], r: 1 };
@@ -113,7 +116,7 @@ function namaKA(k) {
 function susunLKDR(teks) {
   var L = (Array.isArray(teks) ? teks : String(teks).split(/\n+/)).map(function (s) { return s.replace(/[—–]/g, '-').replace(/\s+/g, ' ').trim()
     /* coretan di tepi kertas yang terbaca sebelum nomor urut, mis. "34 1. MAS" */
-    .replace(/^(?:\S{1,4}\s+){1,2}(?=[0-9BIlSGZT]\s?[.,]\s?[A-Z]{3})/, '').replace(/^(?:[^A-Za-z\s]{1,4}|[A-Za-z])\s+(?=(?:ASMAS|MAS|KDR|TKA|PENGAWALAN|PAMKA|WALKA|LOK|RANGKAIAN)\s)/, ''); }).filter(Boolean);
+    .replace(/^(?!(?:\S{1,3}\s+)?KA\s?[0-9OIlS])(?:\S{1,4}\s+){1,2}(?=[0-9BIlSGZT]\s?[.,]\s?[A-Z]{3})/, '').replace(/^(?:[^A-Za-z\s]{1,4}|[A-Za-z])\s+(?=(?:ASMAS|MAS|KDR|TKA|PENGAWALAN|PAMKA|WALKA|LOK|RANGKAIAN)\s)/, ''); }).filter(Boolean);
   var R = { noka: '', namaka: '', tanggal: '', relasi: '', lok: '', rangkaian: [], mas: [], asmas: [], kdr: [], tka: [], pamka: [], otc: [], prama: [], lain: [], ragu: [], kotor: {} };
   var LBL = [['ASMAS', 'asmas'], ['MAS', 'mas'], ['KDR', 'kdr'], ['TKA', 'tka'], ['PENGAWALAN', 'pamka'], ['PAMKA', 'pamka'], ['WALKA', 'pamka'], ['LOK', 'lok'], ['RANGKAIAN', 'rk'], ['TASPAT', 'x'], ['BERAT', 'x'], ['CATATAN', 'x'], ['PETUGAS', 'x']], bag = {}, kini = '';
   L.forEach(function (s) {
@@ -127,6 +130,7 @@ function susunLKDR(teks) {
   ['mas', 'asmas', 'kdr', 'tka', 'pamka', 'otc', 'prama', 'lain'].forEach(function (k) { R[k] = orang(k); if (!R[k].length && !/otc|prama|lain/.test(k)) R.ragu.push(k.toUpperCase()); });
   // label jabatan yang ikut terbaca sebagai nama: pindahkan ke jabatannya
   ['mas', 'asmas', 'kdr', 'tka', 'pamka'].forEach(function (k) { R[k] = R[k].filter(function (o) { var q = /^(?:[A-Z]{1,2}\s+){0,3}(ASMAS|MAS|KDR|TKA|PENGAWALAN)\s+(.{3,})$/.exec(o.nama), t = q && { ASMAS: 'asmas', MAS: 'mas', KDR: 'kdr', TKA: 'tka', PENGAWALAN: 'pamka' }[q[1]]; if (!q || (q[1] === 'MAS' && R.mas.length)) return true; o.nama = q[2]; if (t === k) return true; R[t].push(o); R.ragu = R.ragu.filter(function (z) { return z !== t.toUpperCase(); }); return false; }); });
+  ['mas', 'asmas', 'kdr', 'tka', 'pamka'].forEach(function (k) { R[k] = R[k].filter(function (o, i, a) { return !a.slice(0, i).some(function (z) { return z.nipp === o.nipp; }); }); });
   var lk = (bag.lok || []).join(' ').toUpperCase(), re = /([A-Z]{2})\s?([0-9OIlSB]{3})\s?([0-9OIlSB]{2})\s?([0-9OIlSB]{2})/g, m, a = []; while ((m = re.exec(lk))) a.push(m[1].replace('0', 'O') + ' ' + angka(m[2]) + ' ' + angka(m[3]) + ' ' + angka(m[4])); R.lok = a.join(' + '); if (!R.lok) R.ragu.push('LOK');
   var rk = (bag.rk || []).join(' ').toUpperCase(), no = []; re = /(?:[({\[]?\s*([0-9]{1,2})\s*[)}\]]\s*)?\b(KMP|KM|MP|K|P|M|B|T|G)\s?([0-9OQDILSB|]{5,7})(?![0-9A-Z])/g; while ((m = re.exec(rk))) { R.rangkaian.push(m[2] + angka(m[3])); no.push(+m[1] || 0); }
   var mx = Math.max.apply(null, [0].concat((rk.match(/[({\[]\s*[0-9]{1,2}\s*[)}\]]/g) || []).map(function (x) { return +x.replace(/\D/g, ''); }))); R.utuh = R.rangkaian.length > 0 && R.rangkaian.length === mx && no.every(function (q, i) { return !q || q === i + 1; }); if (!R.utuh) R.ragu.push('RANGKAIAN');
@@ -142,9 +146,11 @@ function susunLKDR(teks) {
 }
 /* Baca tiap baris dua kali dengan potongan berbeda. Kalau hasilnya beda, baca sekali lagi dan ambil suara terbanyak; yang tetap beda ditandai ragu. */
 function bacaLKDR(mesin, baris, kabar) {
+  /* angka penting (nomor kereta dan NIPP) dianggap pasti kalau minimal dua bacaan sama dan tiap angkanya jelas */
+  var pasti = {}; function catat(o) { var t = o.teks.toUpperCase(), re = /\b(KMP|KM|MP|K|P|M|B|T|G)\s?([0-9OQDILSB|]{5,7})(?![0-9A-Z])|[({\[]\s*([0-9OIlSB$|]{5})\s*[)}\]]/g, m, d = {}; if (!o.per || t.length !== o.teks.length) return; while ((m = re.exec(t))) { var mn = 1; for (var z = m.index; z < m.index + m[0].length; z++) if (/[2-9A-HJ-NPR-Z]/.test(t[z]) && o.per[z] < mn) mn = o.per[z]; var kc = m[3] ? angka(m[3]) : m[1] + angka(m[2]); if (mn >= .8 && !d[kc]) { d[kc] = 1; pasti[kc] = (pasti[kc] || 0) + 1; } } }
   var A = [], B = [], pakai = [], i, o, p, kena = 0;
-  for (i = 0; i < baris.length; i++) { p = baris[i].potong(1.8, 0); if (!p) continue; o = baris[i].b || mesin.baca(p.g, p.w); if (kabar) kabar(Math.min(.6, i / 45)); if (o.yakin < .55 || o.teks.length < 4) continue; if (/antara\s+sta/i.test(o.teks)) { kena = 1; break; } A.push(o.teks); pakai.push(baris[i]); if (/T[A4]SP[A4]T/i.test(o.teks)) { kena = 1; break; } if (A.length > 34) break; }
-  function ulang(kl, gs, a, b) { return pakai.map(function (l, i) { var q = l.potong(kl, gs), r = q ? mesin.baca(q.g, q.w).teks : ''; if (kabar) kabar(a + (b - a) * i / pakai.length); return r; }); }
+  for (i = 0; i < baris.length; i++) { p = baris[i].potong(1.8, 0); if (!p) continue; o = baris[i].b || mesin.baca(p.g, p.w); if (kabar) kabar(Math.min(.6, i / 45)); if (o.yakin < .55 || o.teks.length < 4) continue; if (/antara\s+sta/i.test(o.teks)) { kena = 1; break; } A.push(o.teks); catat(o); pakai.push(baris[i]); if (/T[A4]SP[A4]T/i.test(o.teks)) { kena = 1; break; } if (A.length > 34) break; }
+  function ulang(kl, gs, a, b) { return pakai.map(function (l, i) { var q = l.potong(kl, gs), r = ''; if (q) { r = mesin.baca(q.g, q.w); catat(r); r = r.teks; } if (kabar) kabar(a + (b - a) * i / pakai.length); return r; }); }
   var h1 = susunLKDR(A); if (!h1.mas.length && !h1.kdr.length && !h1.pamka.length && !h1.rangkaian.length) return { hasil: h1, teks: A, bukan: true };
   B = ulang(1.95, .02, .6, .8); var h2 = susunLKDR(B), h3 = null, K = ['noka', 'namaka', 'tanggal', 'relasi', 'lok', 'rangkaian', 'mas', 'asmas', 'kdr', 'tka', 'pamka', 'otc', 'prama', 'lain'], S = JSON.stringify;
   var NM = { noka: 'NO KA', namaka: 'NAMA KA', pamka: 'PAMKA' }, H = { ragu: [] };
@@ -158,7 +164,11 @@ function bacaLKDR(mesin, baris, kabar) {
     if (Array.isArray(v) && v.some(function (o) { return o.nipp && [h1, h2, h3].some(function (h) { return isi(h[k]) && h[k].length === v.length && !h[k].some(function (z) { return z.nipp === o.nipp; }); }); })) r = true;
     if (!isi(v)) r = !/otc|prama|lain/.test(k); if (c.length === 3 && [h1, h2, h3].every(function (h) { return h.kotor[k]; })) r = true; if ((k === 'relasi' || k === 'namaka') && isi(v) && [h1, h2, h3].some(function (h) { return h[k] === v && !h.kotor[k]; }) === false) r = true; if (k === 'rangkaian' && ![h1, h2, h3].some(function (h) { return h && h.utuh && S(h.rangkaian) === S(v); })) r = true;
     if (/mas|kdr|tka|pamka/.test(k) && k !== 'namaka' && v.some && v.some(function (o) { return o.nipp.length !== 5; })) r = true;
-    H[k] = v; if (r) H.ragu.push(NM[k] || k.toUpperCase());
+    /* koma atau noda lipatan yang ikut terbaca sebagai angka ke-7: nomor urut 200 ke atas tidak wajar. Dipotong dan tetap ditandai */
+    if (k === 'rangkaian' && isi(v)) v = v.map(function (x) { return /^K\d{4}[2-9]\d\d$/.test(x) ? x.slice(0, -1) : x; });
+    var lm = []; if (k === 'rangkaian' && isi(v)) v.forEach(function (x, i) { if (!(pasti[x] > 1)) lm.push('no. ' + (i + 1) + ' (' + x + ')'); });
+    if (/^(mas|asmas|kdr|tka|pamka)$/.test(k) && v.length && v.some(function (o) { return !(pasti[o.nipp] > 1); })) r = true;
+    H[k] = v; if (lm.length && lm.length < 5) H.ragu.push('RANGKAIAN ' + lm.join(', ')); else if (r || lm.length) H.ragu.push(NM[k] || k.toUpperCase());
   });
   return { hasil: H, teks: A };
 }
