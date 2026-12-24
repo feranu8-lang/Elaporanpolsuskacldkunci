@@ -1,10 +1,11 @@
 {
-  "versi": "2.19.0",
-  "tanggal": "23 Desember 2026",
+  "versi": "2.21.0",
+  "tanggal": "24 Desember 2026",
   "dokumen": 18,
   "catatan": [
-    "Tampilan e-Buku Saku baru: warna tiap kelompok, bagian bernomor, dan teks lengkap menjorok bertingkat",
-    "Ketepatan waktu tinggal pilih Tepat, Telat, atau Awal",
-    "Nominal rupiah otomatis diberi titik, contoh 117.300"
+    "Foto SPPD kini juga mengisi Kalkulator Premi, hasilnya dibandingkan dengan total di SPPD",
+    "Baca SPPD lebih teliti: Dinas Rangkaian, V-slag, KA lokal, dan foto rebah",
+    "Rekap G43 bisa diisi dari foto SPPD, dibaca di HP tanpa internet",
+    "Tampilan e-Buku Saku baru: warna tiap kelompok, bagian bernomor, dan teks lengkap menjorok bertingkat"
   ]
 }
