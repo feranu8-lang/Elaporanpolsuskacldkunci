@@ -243,15 +243,21 @@ function bacaSPPD(mesin, baris, kabar) {
     var kk = nol ? [kol[0], null, kol[1]] : kol.slice(0, 3), sisa = kol.slice(nol ? 2 : 3), z = kk.map(function (k, n) { return k ? pilih(k, n) : { v: 0, sah: lama > 0 && lama < 360 }; }), t = { z: z, cocok: 0 }, i, jum;
     /* meleset satu angka: ambil tarif satu-satunya yang terdekat, tetapi tetap minta diperiksa kalau totalnya tidak terbaca */
     if (z[2].sah) { var kd = []; DASAR.forEach(function (d) { kd.push(d, d * 2); }); dekat(kk[0], z[0], kd.filter(function (d, i) { return kd.indexOf(d) === i; })); var kt = []; for (i = 1; i < 30; i++) kt.push(i * 11088); dekat(kk[1], z[1], kt); }
-    jum = z[0].v + z[1].v + z[2].v;
-    for (i = 0; i < sisa.length && !t.cocok; i++) { [1, 1.5, 2].forEach(function (f) { var tj = bulat100(jum * f); if (!t.cocok && jum > 0 && sisa[i].a.indexOf(tj) >= 0) { t.cocok = tj; t.libur = f > 1; } }); jum += suara(sisa[i].a).v; }
+    /* Hari Besar Nasional: Bonus = jumlah rincian (atau setengahnya kalau di bawah 8 jam), jadi total 2x atau 1,5x */
+    var pokok = jum = z[0].v + z[1].v + z[2].v;
+    for (i = 0; i < sisa.length && !t.cocok; i++) {
+      [1, 1.5, 2].forEach(function (f) { var tj = bulat100(pokok * f); if (!t.cocok && pokok > 0 && (f === 1 || i > 0) && sisa[i].a.indexOf(tj) >= 0) { t.cocok = tj; t.libur = f > 1; } });
+      if (!t.cocok && i > 0 && sisa[i].a.indexOf(bulat100(jum)) >= 0) t.cocok = bulat100(jum);
+      jum += suara(sisa[i].a).v;
+    }
+    if (!t.cocok && pokok > 0) [.5, 1].forEach(function (f) { if (!t.cocok && sisa.some(function (k) { return k.a.some(function (v) { return Math.abs(v - pokok * f) < .02 && v % 100; }); })) { t.cocok = bulat100(pokok * (1 + f)); t.libur = true; } });
     var j1 = kol[1].y - kol[0].y, j2 = nol ? 0 : kol[2].y - kol[1].y; t.rapi = nol ? z[1].sah : j1 > 0 && Math.abs(j1 - j2) < Math.max(j1, j2) * .42;
     t.hitung = bulat100(z[0].v + z[1].v + z[2].v); /* langsir dan bonus ada 1-2 baris di bawah kilometer; lebih jauh dari itu baris Total */ var jr = nol ? j1 / 2 : j1; t.sisa = sisa.filter(function (k) { return k.y - kk[2].y < jr * 2.5; });
     t.nilai = z.filter(function (x) { return x.sah; }).length * 2 + (t.cocok ? 3 : 0) + (t.rapi ? 1 : 0) - (nol && lama >= 360 ? 5 : 0); return t;
   }
   var ca = [coba(false), coba(true)].filter(Boolean).sort(function (a, b) { return b.nilai - a.nilai; })[0] || { z: [], sisa: [], hitung: 0 }, isi = ca.z, rapi = !!ca.rapi || !!ca.cocok, pasti = true;
   if (ca.cocok) { R.premi = ca.cocok; R.libur = ca.libur; }
-  else { R.premi = rapi ? ca.hitung : 0; pasti = rapi && isi.every(function (z) { return z.sah; }) && !ca.sisa.some(function (k) { var v = suara(k.a).v; return v > 0 && jarak(String(Math.floor(v)), String(ca.hitung)) > 2; }); if (!pasti) R.ragu.push('premi'); }
+  else { R.premi = rapi ? ca.hitung : 0; pasti = rapi && isi.every(function (z) { return z.sah; }) && !ca.sisa.some(function (k) { var v = suara(k.a).v; return v > 0; }); if (!pasti) R.ragu.push('premi'); }
   /* nama kena noda: KA pulang pergi biasanya sama, jadi samakan dengan nama lain di SPPD ini yang dikenal */
   function raguKa() { if (R.ragu.indexOf('nama dan No KA') < 0) R.ragu.push('nama dan No KA'); }
   R.ka = R.ka.map(function (k) { if (/^0|[^A-F0-9]/.test(k[0])) raguKa(); if (NKA.indexOf(k[1]) >= 0) return k;
@@ -265,8 +271,10 @@ function bacaSPPD(mesin, baris, kabar) {
   st.forEach(function (x) { st.forEach(function (y) { var z = men(y) - men(x); if (z > 45 && z < 2880) lm.push(z); }); });
   lm = lm.filter(function (v, i) { return lm.indexOf(v) === i; });
   lm.forEach(function (lv) { hari.filter(function (v, i) { return hari.indexOf(v) === i; }).forEach(function (h) { aw.forEach(function (x) { var b = h + x.slice(10), e = jamm(men(b) + lv - 45), nl = kali(hari, h) + kali(hari, e.slice(0, 10)) + 2 * kali(aw, b) + 2 * kali(ak, e); if (kali(hari, e.slice(0, 10)) && ak.some(function (y) { return y.slice(10) === e.slice(10); }) && (!pas || nl > pas.n)) pas = { b: b, e: e, n: nl }; }); }); });
-  if (pas) { R.brkt = pas.b; R.tiba = pas.e; } else { aw.sort(); ak.sort(); R.brkt = aw[0] || ''; R.tiba = ak.length && ak[ak.length - 1] > R.brkt ? ak[ak.length - 1] : ''; if (R.brkt) R.ragu.push('jam'); }
-  hari.sort(); R.tgl = pas ? jamm(men(pas.b) - 30).slice(0, 10) : hari[0] || ''; R.tgl2 = pas ? jamm(men(pas.e) + 15).slice(0, 10) : hari[hari.length - 1] || ''; if (R.tgl2 === R.tgl) R.tgl2 = ''; if (R.tgl && !pas) R.ragu.push('tanggal');
+  /* presensi kurang dari 30 menit sebelum berangkat: Jam Awal Dinasan ikut mundur, jadi selisihnya boleh 0-29 menit */
+  if (!pas) H.forEach(function (o) { if (o.lama) hari.filter(function (v, i) { return hari.indexOf(v) === i; }).forEach(function (h) { aw.forEach(function (x) { ak.forEach(function (y) { var b = h + x.slice(10), sl = ((men(h + y.slice(10)) - men(b)) % 1440 + 1440) % 1440; while (o.lama - 15 - sl > 29) sl += 1440; var d = o.lama - 15 - sl; if (d < 0 || sl < 1) return; var e = jamm(men(b) + sl), dk = kali(hari, e.slice(0, 10)), nl = kali(hari, h) + dk + 2 * kali(aw, b) + 2 * kali(ak, e); if (!pas || nl > pas.n) pas = { b: b, e: e, n: nl, m: d, r: !dk }; }); }); }); });
+  if (pas) { R.brkt = pas.b; R.tiba = pas.e; if (pas.r) R.ragu.push('tanggal'); } else { aw.sort(); ak.sort(); R.brkt = aw[0] || ''; R.tiba = ak.length && ak[ak.length - 1] > R.brkt ? ak[ak.length - 1] : ''; if (R.brkt) R.ragu.push('jam'); }
+  hari.sort(); R.tgl = pas ? jamm(men(pas.b) - (pas.m === undefined ? 30 : pas.m)).slice(0, 10) : hari[0] || ''; R.tgl2 = pas ? jamm(men(pas.e) + 15).slice(0, 10) : hari[hari.length - 1] || ''; if (R.tgl2 === R.tgl) R.tgl2 = ''; if (R.tgl && !pas) R.ragu.push('tanggal');
   var kc = kms.filter(function (k) { return isi[2] && isi[2].sah && Math.abs(k * 132.83 - isi[2].v) < 1; }), ks = suara(kms.filter(function (k, i) { return i % 2 === 0; })); /* jarak yang tercetak harus sejalan dengan premi kilometer; kalau tidak, dihitung balik dari premi kilometer dan minta diperiksa */
   var kb2 = isi[2] && rapi && isi[2].v > 1000 ? (isi[2].v / 132.83).toFixed(3) : ''; R.km = kc[0] || kb2 || ks.v || ''; if (R.km && !kc.length) R.ragu.push('jarak');
   R.rinci = isi.slice(0, 3).map(function (z) { return z.v; }); R.cocok = pasti;
