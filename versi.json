@@ -1,11 +1,11 @@
 {
-  "versi": "2.25.0",
+  "versi": "2.26.0",
   "tanggal": "26 Desember 2026",
   "dokumen": 18,
   "catatan": [
-    "Dinas apa hari ini? Pilih dinasan, stasioner, atau libur langsung di Beranda",
-    "Laporan Rangkaian & CCTV dan Crew KA terisi dari dinasan yang dipilih",
-    "Per KA dipisah: KA dinasan Daop 4 dan KA di luar dinasan",
-    "Tombol lebih besar dan kolom tanggal pas di layar kecil"
+    "Laporan baru di OPKA: Selama Perjalanan (Giat Pamwal KA)",
+    "Perbaikan: pilihan KA pulang di laporan tidak lagi kembali ke KA berangkat",
+    "Dinas apa hari ini? Pilih dinasan, stasioner, atau libur di Beranda",
+    "Per KA dipisah: KA dinasan Daop 4 dan KA di luar dinasan"
   ]
 }
