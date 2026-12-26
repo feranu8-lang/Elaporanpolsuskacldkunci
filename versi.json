@@ -1,11 +1,11 @@
 {
-  "versi": "2.22.0",
-  "tanggal": "25 Desember 2026",
+  "versi": "2.23.0",
+  "tanggal": "26 Desember 2026",
   "dokumen": 18,
   "catatan": [
-    "Premi Pam Stasioner Rp20.675, dan Rp41.350 pada Hari Besar Nasional. Catatan lama Rp20.400 dikoreksi otomatis",
-    "Foto SPPD Hari Besar Nasional kini terbaca, bonus dan totalnya dicocokkan",
-    "Foto SPPD kini juga mengisi Kalkulator Premi, hasilnya dibandingkan dengan total di SPPD",
-    "Baca SPPD lebih teliti: Dinas Rangkaian, V-slag, KA lokal, dan foto rebah"
+    "Pantauan layar monitor per nomor rangkaian, di Riwayat Laporan dan langsung di formulir",
+    "Keluar aplikasi: tekan kembali dua kali di Beranda, tanpa kotak konfirmasi",
+    "Pilihan wilayah Pam Jalur jadi satu baris, dan kotak Selamat Bertugas membuka Profil",
+    "Nama ber-Q di LKDR terbaca benar, contoh NUR KHOLIQ"
   ]
 }
