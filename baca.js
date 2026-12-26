@@ -57,7 +57,7 @@ function Mesin(bin, huruf) { // bin: ArrayBuffer komponen lstm; huruf: [kode] ->
 }
 /* ===== Baca LKDR langsung di HP: cari baris -> baca huruf -> susun data ===== */
 /* abu: Uint8 (0..255) w*h. Hasil: [{x,y,g(Float32 36*w),w}] urut dari atas */
-function cariBaris(abu, W, H, ulang) {
+function cariBaris(abu, W, H, ulang, pendek) {
   var K = 4, w = Math.floor(W / K), h = Math.floor(H / K), s = new Float32Array(w * h), i, j, x, y, a, b, c;
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) { a = 0; for (j = 0; j < K; j++) for (i = 0; i < K; i++) { b = abu[(y * K + j) * W + x * K + i]; if (b > a) a = b; } s[y * w + x] = a; }
   function lewat(f, r) { var o = new Float32Array(w * h), t = new Float32Array(w * h), k, v, n; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = 0; n = 0; for (k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) { v = f ? Math.max(v, s[y * w + k]) : v + s[y * w + k]; n++; } t[y * w + x] = f ? v : v / n; } for (y = 0; y < h; y++) for (x = 0; x < w; x++) { v = 0; n = 0; for (k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) { v = f ? Math.max(v, t[k * w + x]) : v + t[k * w + x]; n++; } o[y * w + x] = f ? v : v / n; } s = o; }
@@ -83,11 +83,11 @@ function cariBaris(abu, W, H, ulang) {
   if (!ulang) { // kemiringan foto: median dari baris panjang
     var mr = []; baris.forEach(function (l) { if (l.k.length < 14) return; var a = l.k.slice(0, 5), b = l.k.slice(-5), md = function (u, f) { return u.map(f).sort(function (p, q) { return p - q; })[u.length >> 1]; }; mr.push((md(b, function (z) { return z.y2; }) - md(a, function (z) { return z.y2; })) / (b[2].x1 - a[2].x1)); });
     mr.sort(function (a, b) { return a - b; }); var m0 = mr.length > 4 ? mr[mr.length >> 1] : 0;
-    if (Math.abs(m0) > .012 && Math.abs(m0) < .45) { var sd = Math.atan(m0), cs = Math.cos(sd), sn = Math.sin(sd), R2 = new Uint8Array(W * H), cx = W / 2, cy = H / 2; for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var u0 = cx + (x - cx) * cs - (y - cy) * sn, v0 = cy + (x - cx) * sn + (y - cy) * cs, ui = Math.floor(u0), vi = Math.floor(v0); if (ui < 0 || vi < 0 || ui >= W - 1 || vi >= H - 1) { R2[y * W + x] = 128; continue; } var fu = u0 - ui, fv = v0 - vi, qq = vi * W + ui; R2[y * W + x] = (abu[qq] * (1 - fu) + abu[qq + 1] * fu) * (1 - fv) + (abu[qq + W] * (1 - fu) + abu[qq + W + 1] * fu) * fv; } return cariBaris(R2, W, H, true); }
+    if (Math.abs(m0) > .012 && Math.abs(m0) < .45) { var sd = Math.atan(m0), cs = Math.cos(sd), sn = Math.sin(sd), R2 = new Uint8Array(W * H), cx = W / 2, cy = H / 2; for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var u0 = cx + (x - cx) * cs - (y - cy) * sn, v0 = cy + (x - cx) * sn + (y - cy) * cs, ui = Math.floor(u0), vi = Math.floor(v0); if (ui < 0 || vi < 0 || ui >= W - 1 || vi >= H - 1) { R2[y * W + x] = 128; continue; } var fu = u0 - ui, fv = v0 - vi, qq = vi * W + ui; R2[y * W + x] = (abu[qq] * (1 - fu) + abu[qq + 1] * fu) * (1 - fv) + (abu[qq + W] * (1 - fu) + abu[qq + W + 1] * fu) * fv; } return cariBaris(R2, W, H, true, pendek); }
   }
   var out = [];
   baris.forEach(function (l) {
-    if (l.k.length < 4 && l.x2 - l.k[0].x1 < T * 4) return; var x1 = l.k[0].x1, x2 = l.x2, h1 = l.k.map(function (k) { return k.h; }).sort(function (a, b) { return a - b; }), t = Math.min(T * 1.25, Math.max(T * .8, h1[Math.floor(h1.length * .75)]));
+    if (l.k.length < (pendek ? 2 : 4) && l.x2 - l.k[0].x1 < T * (pendek ? 1 : 4)) return; var x1 = l.k[0].x1, x2 = l.x2, h1 = l.k.map(function (k) { return k.h; }).sort(function (a, b) { return a - b; }), t = Math.min(T * 1.25, Math.max(T * .8, h1[Math.floor(h1.length * .75)]));
     // garis dasar: median bergerak dari sisi bawah huruf
     var tx = [], ty = []; l.k.forEach(function (k, i) { var u = l.k.slice(Math.max(0, i - 6), i + 7), c0 = (k.x1 + k.x2) / 2, md = function (q) { q.sort(function (a, b) { return a - b; }); return q[q.length >> 1]; }, sl = [], p, q; for (p = 0; p < u.length; p++) for (q = p + 1; q < u.length; q++) { var dx = u[q].x1 + u[q].x2 - u[p].x1 - u[p].x2; if (dx > T * 3) sl.push((u[q].y2 - u[p].y2) * 2 / dx); } var mi = sl.length > 5 ? Math.max(-.25, Math.min(.25, md(sl))) : 0; tx.push(c0); ty.push(md(u.map(function (z) { return z.y2 - mi * ((z.x1 + z.x2) / 2 - c0); }))); });
     var sy = ty.map(function (_, i) { var r = Math.min(3, i, ty.length - 1 - i), u = ty.slice(i - r, i + r + 1); return u.reduce(function (a, b) { return a + b; }) / u.length; });
@@ -284,6 +284,105 @@ function bacaSPPD(mesin, baris, kabar) {
   return { hasil: R, teks: teks };
 }
 var POLA_SPPD = /Premi|Dinasan|PERINTAH|PERJALANAN|DINAS|Penyelia|Menjalankan|\d\/12\/20|\d\d\/\d\d\/20\d\d/;
+/* ===== Tabel perjalanan (lembar belakang LKDR): hapus garis tabel, lalu baca stasiun dan jam ===== */
+function hapusGaris(abu, W, H, TH) {
+  var n = W * H, x, y, i, k, I = new Float64Array((W + 1) * (H + 1)), R = 18, d = new Uint8Array(n);
+  for (y = 0; y < H; y++) { var s = 0; for (x = 0; x < W; x++) { s += abu[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var a = Math.max(0, x - R), b = Math.min(W, x + R + 1), c = Math.max(0, y - R), e = Math.min(H, y + R + 1), m = (I[e * (W + 1) + b] - I[c * (W + 1) + b] - I[e * (W + 1) + a] + I[c * (W + 1) + a]) / ((b - a) * (e - c)); if (abu[y * W + x] < m * .9) d[y * W + x] = 1; }
+  var mk = new Uint8Array(n);
+  /* panjang garis tipis yang boleh bergeser satu titik tiap langkah; tebalnya dibatasi supaya huruf tebal tidak ikut */
+  function telusur(datar, min, tebal) {
+    var A = datar ? W : H, B = datar ? H : W, id = datar ? function (p, q) { return q * W + p; } : function (p, q) { return p * W + q; }, tp = new Uint8Array(n), f = new Int16Array(n), g = new Int16Array(n), p, q, j;
+    for (p = 0; p < A; p++) for (q = 0, k = 0; q <= B; q++) if (q < B && d[id(p, q)]) k++; else { if (k && k <= tebal) for (j = q - k; j < q; j++) tp[id(p, j)] = 1; k = 0; }
+    function jalan(o, dr, st) { for (p = dr; p >= 0 && p < A; p += st) for (q = 0; q < B; q++) { i = id(p, q); if (!tp[i]) continue; var v = 0, z = p - st; if (z >= 0 && z < A) { for (j = -1; j <= 1; j++) if (q + j >= 0 && q + j < B && o[id(z, q + j)] > v) v = o[id(z, q + j)]; if (!v && z - st >= 0 && z - st < A) for (j = -1; j <= 1; j++) if (q + j >= 0 && q + j < B && o[id(z - st, q + j)] > v) v = o[id(z - st, q + j)]; } o[i] = v + 1; } }
+    jalan(f, 0, 1); jalan(g, A - 1, -1); for (i = 0; i < n; i++) if (tp[i] && f[i] + g[i] - 1 >= min) mk[i] = 1;
+  }
+  telusur(true, TH * 1.5, 7);
+  /* kemiringan tabel: sudut yang membuat garis mendatarnya paling rapat */
+  var ti = [], sm, sb = 0, sv = -1; for (y = 0; y < H; y += 1) for (x = y % 5; x < W; x += 5) if (mk[y * W + x]) ti.push(x, y);
+  for (sm = -50; sm <= 50; sm++) { var hg = new Int32Array(H * 2), sl = sm / 200, jm = 0; for (i = 0; i < ti.length; i += 2) hg[Math.round(ti[i + 1] - sl * ti[i] + H / 2)]++; for (i = 0; i < hg.length; i++) jm += hg[i] * hg[i]; if (jm > sv) { sv = jm; sb = sl; } }
+  telusur(false, TH * 1.35, 7);
+  /* garis diganti warna kertas di dekatnya */
+  var o = new Uint8Array(abu), P = 2;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { if (!mk[y * W + x]) continue; for (var yy = Math.max(0, y - P); yy <= Math.min(H - 1, y + P); yy++) for (var xx = Math.max(0, x - P); xx <= Math.min(W - 1, x + P); xx++) { i = yy * W + xx; if (mk[i] || (!d[i])) { a = Math.max(0, xx - R); b = Math.min(W, xx + R + 1); c = Math.max(0, yy - R); e = Math.min(H, yy + R + 1); m = (I[e * (W + 1) + b] - I[c * (W + 1) + b] - I[e * (W + 1) + a] + I[c * (W + 1) + a]) / ((b - a) * (e - c)); if (mk[i] || abu[i] < m) o[i] = Math.min(255, m * 1.04); } } }
+  if (Math.abs(sb) < .008) sb = 0; var qs = Math.atan(sb), cs = Math.cos(qs), sn = Math.sin(qs), tt = []; for (i = 0; i < ti.length; i += 2) { var ux = ti[i] - W / 2, uy = ti[i + 1] - H / 2; tt.push(W / 2 + ux * cs + uy * sn, H / 2 - ux * sn + uy * cs); }
+  return { g: o, miring: sb, titik: tt };
+}
+/* urutan stasiun per lintas, untuk membetulkan ejaan dan mengisi nama yang tidak terbaca */
+var LINTAS = ['Jakarta Kota,Gambir,Pasar Senen,Jatinegara,Bekasi,Tambun,Cikarang,Lemahabang,Kedunggedeh,Karawang,Klari,Kosambi,Dawuan,Cikampek,Tanjungrasa,Pabuaran,Pringkasap,Pasirbungur,Cikaum,Pegaden Baru,Cipunegara,Haurgeulis,Cilegeh,Kadokangabus,Terisi,Telagasari,Jatibarang,Kertasemaya,Arjawinangun,Bangoduwa,Cangkring,Cirebon,Cirebon Prujakan,Waruduwur,Babakan,Losari,Tanjung,Brebes,Tegal,Larangan,Suradadi,Pemalang,Petarukan,Comal,Sragi,Pekalongan,Batang,Ujungnegoro,Kuripan,Plabuan,Krengseng,Weleri,Kalibodri,Kaliwungu,Mangkang,Jerakah,Semarang Poncol,Semarang Tawang,Alastua,Brumbung,Tegowanu,Gubug,Karangjati,Sedadi,Ngrombo,Gambringan,Jambon,Panunggalan,Kradenan,Sulur,Doplang,Randublatung,Wadu,Kapuan,Cepu,Tobo,Kalitidu,Bojonegoro,Kapas,Sumberrejo,Bowerno,Babat,Gembong,Pucuk,Surabayan,Lamongan,Duduk,Cerme,Benowo,Kandangan,Tandes,Surabaya Pasarturi',
+  'Semarang Tawang,Alastua,Brumbung,Tanggung,Kedungjati,Padas,Telawa,Karangsono,Gundih,Sumberlawang,Goprak,Salem,Kalioso,Kadipiro,Solo Balapan,Solo Jebres,Palur,Kemiri,Masaran,Sragen,Kebonromo,Kedungbanteng,Walikukun,Kedunggalar,Ngawi,Geneng,Magetan,Madiun', 'Solo Balapan,Purwosari,Gawok,Delanggu,Ceper,Klaten,Srowot,Brambanan,Maguwo,Lempuyangan,Yogyakarta', 'Brebes,Songgom,Larangan,Ketanggungan,Prupuk,Linggapura,Bumiayu,Kretek,Patuguran,Legok,Karangsari,Purwokerto', 'Bekasi,Jatinegara,Manggarai,Gambir'].map(function (l) { return l.split(','); });
+var STATABEL = {}; LINTAS.forEach(function (l) { l.forEach(function (n) { STATABEL[n.toLowerCase().replace(/ /g, '')] = n; }); });
+function namaSta(t) {
+  t = t.replace(/^[^A-Za-z]*(?:[iIlo0(]{2,4}[o0]*\b)?[^A-Za-z]*/, '').replace(/\s*\d.*$/, '').replace(/[|(){}\[\]_~\u2014-]/g, ' ').replace(/\s+/g, ' ').trim();
+  var k = t.toLowerCase().replace(/[^a-z]/g, ''), b = null, d = 9, dua = false; if (k.length < 3) return null;
+  Object.keys(STATABEL).forEach(function (s) { var j = Math.min(jarak(k, s), jarak(k.slice(1), s) + .1, jarak(k.slice(0, -1), s) + .1); if (j < d) { d = j; b = s; dua = false; } else if (j === d) dua = true; });
+  if (!b) return { n: t.replace(/[^A-Za-z .]/g, '').trim(), y: false };
+  return d <= Math.max(1.2, b.length * .3) && !dua ? { n: STATABEL[b], y: d < 2.2 } : { n: t.replace(/[^A-Za-z .]/g, '').trim(), y: false };
+}
+var reJam = /([0-9A-Za-z|]{1,2})\s?[:;.]\s?([0-5OoSl][0-9OoSBl])\s?[:;.]\s?[0-9OoZzS]{1,2}/;
+/* angka murni didahulukan ("Poncol. 17:52:00" jangan jadi l:17); titik dua yang hilang masih diterima asal berakhir nol */
+var reJamPas = /(\d\d)\s?[:;.]\s?([0-5]\d)\s?[:;.]\s?0/, reJamSatu = /([01]\d|2[0-3])[:;.1]([0-5]\d)[:;.1]00$/, reJamRapat = /^\W*([01]\d|2[0-3])[:;.]?([0-5]\d)[:;.]?0{1,2}\W*$/;
+function bacaJam(t) { var m = reJamPas.exec(t) || reJam.exec(t) || (/[:;.]/.test(t) ? reJamRapat.exec(t) : null) || (/^[\d:;. ]+$/.test(t.trim()) ? reJamSatu.exec(t.trim()) : null); if (!m) return null; var j = angka(m[1]), n = +angka(m[2]); return { j: j.length === 2 && +j < 24 && !/[A-Za-z]/.test(m[1]) ? +j : -1, m: n, awal: m.index < 3 }; }
+function med(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; }
+/* kemiringan garis tabel di sekitar ketinggian y (kertas melengkung: atas dan bawah bisa beda) */
+function miringDi(tt, x1, x2, y, r) { var c = [], i, s, b = 0, bv = -1; for (i = 0; i < tt.length; i += 2) if (tt[i] > x1 && tt[i] < x2 && Math.abs(tt[i + 1] - y) < r) c.push(tt[i] - x1, tt[i + 1] - y + r * 2); if (c.length < 60) return null; for (s = -50; s <= 50; s++) { var h = new Int32Array(Math.ceil(r * 6)), k = s / 400, j = 0; for (i = 0; i < c.length; i += 2) { var q = Math.round((c[i + 1] - k * c[i] + r) / 1.5); if (q >= 0 && q < h.length) h[q]++; } for (i = 1; i < h.length; i++) j += (h[i] + h[i - 1]) * (h[i] + h[i - 1]); if (j > bv) { bv = j; b = k; } } return b; }
+function susunTabel(L, tt) { // L: [{x,x2,y,t,teks:[bacaan...]}]
+  var sta = [], jam = [], ls = [];
+  L.forEach(function (l) {
+    var js = l.teks.map(bacaJam).filter(Boolean), t0 = l.teks[0];
+    if (js.length) { var su = {}, pl = js[0]; js.forEach(function (j) { var k = j.j * 100 + j.m; su[k] = (su[k] || 0) + (j.j < 0 ? .5 : 1); if (su[k] > su[pl.j * 100 + pl.m]) pl = j; }); jam.push({ x: js[0].awal ? l.x + l.t * 1.9 : l.x2 - l.t * 1.9, y: l.y, j: pl.j, m: pl.m, rag: js.some(function (j) { return j.m !== pl.m; }) }); }
+    if (/[A-Za-z]{3}/.test(t0.replace(reJam, ''))) sta.push({ x: l.x, y: l.y, t: l.teks }); else if (/^\W*[LIl1]\s?[sS5]\W*$/.test(t0)) ls.push({ x: (l.x + l.x2) / 2, y: l.y });
+  });
+  if (jam.length < 5) return null;
+  /* dua kolom jam: datang (kiri) dan berangkat (kanan) */
+  var xs = jam.map(function (j) { return j.x; }).sort(function (a, b) { return a - b; }), gm = 0, bt = 0, i; for (i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gm) { gm = xs[i] - xs[i - 1]; bt = (xs[i] + xs[i - 1]) / 2; }
+  var urut = function (a, b) { return a.y - b.y; }, D = jam.filter(function (j) { return j.x < bt; }).sort(urut), B = jam.filter(function (j) { return j.x > bt; }).sort(urut); if (B.length < 4 || !D.length) return null;
+  var xD = med(D.map(function (j) { return j.x; })), xB = med(B.map(function (j) { return j.x; })), p = med(B.slice(1).map(function (b, i) { return b.y - B[i].y; })), y0 = B[0].y - p * 1.6, y1 = B[B.length - 1].y + p * 2.2;
+  sta = sta.filter(function (s) { return s.x < xD - (xB - xD) * .35 && s.y > y0 && s.y < y1; }).map(function (s) { var a = s.t.map(namaSta).filter(Boolean), y = a.filter(function (n) { return n.y; })[0] || a[0]; return y && { x: s.x, y: s.y, n: y.n, ok: y.y }; }).filter(Boolean).sort(urut);
+  if (sta.length < 3) return null;
+  /* kertas bisa miring atau melengkung: pasangkan stasiun dan jam berangkat berurutan, dengan selisih tinggi yang berubah sedikit demi sedikit */
+  var gb = []; sta.forEach(function (s) { var u = gb[gb.length - 1]; if (u && s.y - u.y < p * .45) { if (!u.ok && (s.ok || s.x < u.x)) gb[gb.length - 1] = s; } else gb.push(s); }); sta = gb; // satu baris satu nama
+  var xS = med(sta.map(function (s) { return s.x; })), ml = [], yy; for (yy = B[0].y; yy <= B[B.length - 1].y + p; yy += p * 2) { var mm = tt && miringDi(tt, xS, xB, yy, p * 2.6); if (mm !== null && mm !== undefined) ml.push([yy, mm]); }
+  function harap(y) { if (!ml.length) return 0; var a = ml.slice().sort(function (u, v) { return Math.abs(u[0] - y) - Math.abs(v[0] - y); }).slice(0, 3); return med(a.map(function (z) { return z[1]; })) * (xB - xS); }
+  var hp = sta.map(function (s) { return harap(s.y); }), nS = sta.length, nB = B.length, C = [], i2, j2, g1, g2, ak = null; for (i = 0; i < nS; i++) { C.push([]); for (i2 = 0; i2 < nB; i2++) {
+    var dy = B[i2].y - sta[i].y, o = { c: .9 * (i + i2) + Math.abs(dy - hp[i]) / p * 1.6, a: -1, b: -1, dy: dy }; for (g1 = 0; g1 < 3; g1++) for (g2 = 0; g2 < 3; g2++) { if (i - 1 - g1 < 0 || i2 - 1 - g2 < 0) continue; var z0 = C[i - 1 - g1][i2 - 1 - g2], c = z0.c + Math.abs(dy - z0.dy) / p * 1.5 + .9 * (g1 + g2) + Math.abs(dy - hp[i]) / p * .8; if (c < o.c) { o.c = c; o.a = i - 1 - g1; o.b = i2 - 1 - g2; } } C[i].push(o);
+    var ek = o.c + .9 * (nS - 1 - i + nB - 1 - i2) - (nS - 1 - i > 0 ? .7 : 0); if (!ak || ek < ak.c) ak = { c: ek, i: i, j: i2 }; } }
+  var jodoh = []; i = ak.i; j2 = ak.j; while (i >= 0) { jodoh.unshift([sta[i].y, C[i][j2].dy]); var z1 = C[i][j2]; i = z1.a; j2 = z1.b; }
+  function beda(y, kolom) { var q = 0; while (q < jodoh.length - 1 && jodoh[q + 1][0] + (kolom ? jodoh[q + 1][1] * kolom : 0) < y) q++; var u = jodoh[q], v = jodoh[Math.min(q + 1, jodoh.length - 1)], yu = u[0] + (kolom ? u[1] * kolom : 0), yv = v[0] + (kolom ? v[1] * kolom : 0), k = yv > yu ? Math.max(0, Math.min(1, (y - yu) / (yv - yu))) : 0; return u[1] * (1 - k) + v[1] * k; }
+  var baris = sta.map(function (s) { return { y: s.y + beda(s.y, 0), n: s.n, ok: s.ok, b: null, d: null, ls: false }; });
+  function pasang(z, k, y) { var q = null, e = .5 * p; baris.forEach(function (r) { var u = Math.abs(r.y - y); if (u < e) { e = u; q = r; } }); if (q && !q[k]) { q[k] = z; return; } if (!q && k !== 'ls') { q = { y: y, n: '', ok: false, b: null, d: null, ls: false }; q[k] = z; baris.push(q); baris.sort(urut); } }
+  B.forEach(function (z) { pasang(z, 'b', z.y); });
+  var f = (xB - xD) / Math.max(1, xB - med(sta.map(function (s) { return s.x; }))), kebalik = function (y) { return y + beda(y, 1 - f) * f; };
+  D.forEach(function (z) { pasang(z, 'd', kebalik(z.y)); }); ls.filter(function (z) { return Math.abs(z.x - xD) < (xB - xD) * .3; }).forEach(function (z) { pasang(true, 'ls', kebalik(z.y)); });
+  baris = baris.filter(function (r) { return r.b || r.d; });
+  /* nama yang tidak terbaca atau ragu: isi dari urutan lintas kalau hanya satu yang mungkin */
+  LINTAS.forEach(function (l) { baris.forEach(function (r, i) { var E = baris.length - 1, u, v; if (!i || i === E) { /* ujung tabel: tebakan dari dua baris tetangganya, tetap diminta diperiksa */ if (r.ok || E < 3) return; u = l.indexOf(baris[i ? E - 1 : 1].n); v = l.indexOf(baris[i ? E - 2 : 2].n); if (u >= 0 && v >= 0 && Math.abs(u - v) === 1 && l[u + u - v]) r.n = l[u + u - v]; return; }
+    u = l.indexOf(baris[i - 1].n); v = l.indexOf(baris[i + 1].n); if (u >= 0 && v >= 0 && Math.abs(u - v) === 2 && r.n !== l[(u + v) / 2]) { r.n = l[(u + v) / 2]; r.ok = true; } }); });
+  /* jam harus terus maju; angka jam yang rusak ditentukan dari baris sebelum dan sesudahnya */
+  var ur = []; baris.forEach(function (r) { if (r.d) ur.push(r.d); if (r.b) ur.push(r.b); });
+  /* jam dipilih untuk seluruh tabel sekaligus: urutan maju, jarak wajar, dan paling banyak cocok dengan angka yang terbaca. Satu angka jam yang salah baca tidak menyeret baris lain */
+  var tb = []; ur.forEach(function (z, i) {
+    var r = []; for (var h = 0; h < 48; h++) {
+      var v = h * 60 + z.m, c = z.j < 0 ? .4 : z.j === h % 24 ? 0 : 1, b = { c: h < 24 ? 0 : 99, a: -1 };
+      if (i) { b.c = 1e9; for (var g = 0; g < 48; g++) { var y = v - (g * 60 + ur[i - 1].m), e = tb[i - 1][g].c + (y < 0 ? 4 - y / 1440 : y > 150 ? 2 + y / 1440 : y / 400); if (e < b.c) { b.c = e; b.a = g; } } }
+      r.push({ c: b.c + c, a: b.a }); } tb.push(r); });
+  if (ur.length) { var hh = 0, salah = 0; tb[ur.length - 1].forEach(function (r, h) { if (r.c < tb[ur.length - 1][hh].c) hh = h; }); for (i = ur.length - 1; i >= 0; i--) { ur[i].v = hh * 60 + ur[i].m; if (ur[i].j >= 0 && ur[i].j !== hh % 24) salah++; hh = tb[i][hh].a; }
+    ur.forEach(function (z, i) { if ((i && (z.v < ur[i - 1].v || z.v - ur[i - 1].v > 150)) || salah > ur.length * .3) z.rag = true; }); }
+  /* loncat satu stasiun di lintas yang dikenal berarti ada baris yang tidak terbaca */
+  LINTAS.forEach(function (l) { for (var q = 1; q < baris.length; q++) { var u = l.indexOf(baris[q - 1].n), v = l.indexOf(baris[q].n); if (u >= 0 && v >= 0 && Math.abs(u - v) > 1 && !LINTAS.some(function (k) { var c = k.indexOf(baris[q - 1].n), d = k.indexOf(baris[q].n); return c >= 0 && d >= 0 && Math.abs(c - d) === 1; })) baris[q].ok = false; } });
+  var N = baris.length, ragu = 0, hs = baris.map(function (r, i) { var o = { n: r.n || '', d: r.d ? r.d.v : -1, b: r.b ? r.b.v : -1, r: 0 }; if (!r.n || !r.ok || (r.d && r.d.rag) || (r.b && r.b.rag) || (!r.d && !r.ls && i) || (!r.b && i < N - 1) || (o.d >= 0 && o.b >= 0 && o.b - o.d > 60)) { o.r = 1; ragu++; } return o; });
+  return { st: hs, ragu: ragu };
+}
+function luruskan(a, W, H, m) { if (Math.abs(m) < .008) return a; var s = Math.atan(m), cs = Math.cos(s), sn = Math.sin(s), o = new Uint8Array(W * H), cx = W / 2, cy = H / 2, x, y; for (y = 0; y < H; y++) for (x = 0; x < W; x++) { var u = cx + (x - cx) * cs - (y - cy) * sn, v = cy + (x - cx) * sn + (y - cy) * cs, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) { o[y * W + x] = 128; continue; } var f = u - i, k = v - j, q = j * W + i; o[y * W + x] = (a[q] * (1 - f) + a[q + 1] * f) * (1 - k) + (a[q + W] * (1 - f) + a[q + W + 1] * f) * k; } return o; }
+function bacaTabel(mesin, abu, W, H, kabar) {
+  var arah = [0, 180, 90, 270], baik = null, i;
+  for (i = 0; i < 4; i++) { var q = arah[i] ? putarAbu(abu, W, H, arah[i]) : { a: abu, w: W, h: H }, hs = hapusGaris(q.a, q.w, q.h, 27), b = cariBaris(luruskan(hs.g, q.w, q.h, hs.miring), q.w, q.h, true, true), n = 0, lihat = 0; b.forEach(function (l, z) { if (n > 3 || lihat > 26 || z % 2 || l.x2 - l.x < l.t * 3 || l.x2 - l.x > l.t * 6) return; lihat++; var p = l.potong(1.8, 0); if (!p) return; var o = mesin.baca(p.g, p.w); /* tulisan terbalik juga bisa mirip jam; yang asli selalu berakhir :00 */ if (o.yakin > .6 && /\d\d?:[0-5]\d:00/.test(o.teks)) n++; }); if (!baik || n > baik.n) baik = { n: n, b: b, tt: hs.titik }; if (n > 3) break; }
+  if (!baik || baik.n < 2) return { bukan: true };
+  var L = []; baik.b.forEach(function (l, z) { if (kabar) kabar(z / baik.b.length); if (l.x2 - l.x < l.t * .8) return; var ts = [], p = l.potong(1.8, 0); if (!p) { if (l.x2 - l.x < l.t * 2) L.push({ x: l.x, x2: l.x2, y: l.y, t: l.t, teks: ['Ls'] }); return; } var o = mesin.baca(p.g, p.w); ts.push(o.teks); if (o.yakin < .3) return; if (bacaJam(o.teks) || /[A-Za-z]{3}/.test(o.teks)) [[1.95, .02], [1.7, -.02]].forEach(function (c) { var q = l.potong(c[0], c[1]); if (q) ts.push(mesin.baca(q.g, q.w).teks); }); L.push({ x: l.x, x2: l.x2, y: l.y, t: l.t, teks: ts }); });
+  var R = susunTabel(L, baik.tt), ka = '';
+  /* judul tabel: LAPORAN KA 273 - Ambarawa - KA EKSEKUTIF EKONOMI */
+  L.forEach(function (l) { l.teks.forEach(function (t) { var m = !ka && /APORAN\s*KA\s*(\d{1,5}[A-Z]?(?:\/\d{1,5}[A-Z]?)?)\s*[-\u2014]\s*([A-Za-z][A-Za-z .]*?)\s*(?:[-\u2014(]|$)/.exec(t); if (m) ka = m[1] + ' ' + m[2].trim(); }); }); if (R) R.ka = ka; return R ? { hasil: R, L: L } : { bukan: true, L: L };
+}
 var HURUF = [" ", "M", "P", "3", "O", "L", "I", ",", "S", "A", "Y", "B", "E", "N", "G", ".", "T", "R", "U", "D", "-", "Z", "H", "J", "?", "\"", "W", "#", "K", "C", ":", "@", "V", ")", "F", "/", "X", "(", "0", "4", "2", "”", "—", "!", "1", "5", "8", "7", "9", "6", "'", "“", "|", "»", "&", "€", "«", "$", "£", "o", "n", "v", "e", "s", "i", "a", "l", "d", "b", "w", "h", "j", "g", "k", "u", "t", "p", "y", "m", "r", "x", "c", "z", "f", "Joined"];
 var siap = null;
 function mesin() { return siap || (siap = fetch('baca.bin').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Mesin(b, HURUF); }, function (e) { siap = null; throw e; })); }
@@ -291,6 +390,7 @@ onmessage = async function (e) {
   var d = e.data;
   try {
     if (d.teks) { postMessage({ id: d.id, hasil: susunLKDR(d.teks) }); return; }
+    if (d.jadwal) { var mj = await mesin(), oj = bacaTabel(mj, abuTanpaCap(new Uint8Array(d.abu), d.w, d.h), d.w, d.h, function (p) { postMessage({ id: d.id, maju: p }); }); postMessage({ id: d.id, hasil: oj.hasil, bukan: oj.bukan }); return; }
     var m = await mesin(), kb = function (p) { postMessage({ id: d.id, maju: p }); }, px = new Uint8Array(d.abu), o = d.sppd ? bacaPutar(m, abuTanpaCap(px, d.w, d.h), d.w, d.h, kb, POLA_SPPD, bacaSPPD) : bacaPutar(m, px, d.w, d.h, kb); postMessage({ id: d.id, hasil: o.hasil, bukan: o.bukan });
   } catch (x) { postMessage({ id: d.id, galat: String(x && x.message || x) }); }
 };
